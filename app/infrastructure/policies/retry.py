@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 
 from sqlalchemy.exc import InterfaceError, OperationalError
 
-from app.core.settings import DB_RETRY_ATTEMPTS, DB_RETRY_BACKOFF_SECONDS
+RetryDelayOverride = float | Callable[[Exception], float | None]
 
 logger = logging.getLogger(__name__)
 
@@ -17,8 +17,8 @@ class RetryPolicy:
 
     def __init__(
         self,
-        attempts: int = DB_RETRY_ATTEMPTS,
-        backoff: float = DB_RETRY_BACKOFF_SECONDS,
+        attempts: int,
+        backoff: float,
         retryable_exceptions: tuple[type[Exception], ...] = (
             OperationalError,
             InterfaceError,
@@ -35,12 +35,19 @@ class RetryPolicy:
         self._backoff = backoff
         self._retryable_exceptions = retryable_exceptions
 
-    async def run[T](self, operation: Callable[[], T | Awaitable[T]]) -> T:
+    async def run[T](
+        self,
+        operation: Callable[[], T | Awaitable[T]],
+        retry_delay: RetryDelayOverride | None = None,
+    ) -> T:
         """Execute `operation`, retrying configured transient failures.
 
         Args:
             operation: Sync or async callable to run; each retry re-invokes
                 it, so it must be safe to repeat.
+            retry_delay: Fixed delay in seconds, or a callback receiving the
+                caught exception. A callback may return `None` to fall back to
+                exponential backoff for that attempt.
 
         Returns:
             The operation's result on first success.
@@ -56,7 +63,9 @@ class RetryPolicy:
                 if attempt == self._attempts:
                     raise
 
-                delay = self._backoff * 2 ** (attempt - 1)
+                default_delay = self._backoff * 2 ** (attempt - 1)
+                override_delay = self._resolve_retry_delay(retry_delay, exc)
+                delay = default_delay if override_delay is None else max(0.0, override_delay)
                 logger.warning(
                     "transient failure (attempt %d/%d), retrying in %.2fs: %s",
                     attempt,
@@ -67,6 +76,28 @@ class RetryPolicy:
                 await asyncio.sleep(delay)
 
         raise AssertionError
+
+    @staticmethod
+    def _resolve_retry_delay(
+        retry_delay: RetryDelayOverride | None,
+        exc: Exception,
+    ) -> float | None:
+        """Resolve an optional caller-provided retry delay.
+
+        Args:
+            retry_delay: Fixed delay or per-exception callback.
+            exc: Transient exception caught by the retry loop.
+
+        Returns:
+            Delay in seconds, or none when exponential backoff should be used.
+        """
+        if retry_delay is None:
+            return None
+
+        if isinstance(retry_delay, (int, float)):
+            return float(retry_delay)
+
+        return retry_delay(exc)
 
     @staticmethod
     async def _invoke[T](operation: Callable[[], T | Awaitable[T]]) -> T:

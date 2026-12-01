@@ -1,20 +1,13 @@
+"""Optional schemas for validating Deribit API payloads in upper layers."""
 
 from decimal import Decimal
-from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class IndexTicker(StrEnum):
-    """Enum for Deribit index tickers."""
-
-    BTC_USD = "btc_usd"
-    ETH_USD = "eth_usd"
-
-
 class IndexPriceResult(BaseModel):
-    """Model for Deribit index price result."""
+    """Result payload of Deribit's index price method."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -22,7 +15,7 @@ class IndexPriceResult(BaseModel):
 
 
 class DeribitRPCError(BaseModel):
-    """Model for Deribit RPC error."""
+    """JSON-RPC error object returned by Deribit."""
 
     code: int
     message: str
@@ -30,7 +23,7 @@ class DeribitRPCError(BaseModel):
 
 
 class DeribitRPCResponse(BaseModel):
-    """Model for Deribit RPC response."""
+    """JSON-RPC envelope returned by Deribit."""
 
     model_config = ConfigDict(extra="ignore")
 

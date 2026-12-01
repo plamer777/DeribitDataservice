@@ -1,6 +1,5 @@
-def main():
-    print("Hello from deribitdataservice!")
+"""ASGI entrypoint for uvicorn."""
 
+from app.application.app_factory import AppFactory
 
-if __name__ == "__main__":
-    main()
+app = AppFactory().create()

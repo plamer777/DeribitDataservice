@@ -2,14 +2,12 @@
 
 from decimal import Decimal
 
-import aiohttp
 import pytest
 
-from app.infrastructure.deribit.client import DeribitClient
 from app.infrastructure.deribit.exceptions import DeribitUnavailableError
 from app.infrastructure.deribit.schemas import IndexTicker
 from app.infrastructure.policies.retry import RetryPolicy
-from tests.clients.helpers.data import BASE_URL, TESTNET_TIMEOUT_SECONDS
+from tests.clients.helpers.http import started_deribit_client
 
 pytestmark = pytest.mark.live
 
@@ -17,10 +15,7 @@ pytestmark = pytest.mark.live
 @pytest.mark.parametrize("ticker", [IndexTicker.BTC_USD, IndexTicker.ETH_USD])
 async def test_get_index_price_returns_raw_api_payload(ticker: IndexTicker) -> None:
     """The client returns the complete decoded API payload without schema filtering."""
-    timeout = aiohttp.ClientTimeout(total=TESTNET_TIMEOUT_SECONDS)
-
-    async with aiohttp.ClientSession(base_url=BASE_URL, timeout=timeout) as http_client:
-        client = DeribitClient(http_client)
+    async with started_deribit_client() as client:
         payload = await client.get_index_price(ticker)
 
     assert payload["jsonrpc"] == "2.0"
@@ -33,15 +28,13 @@ async def test_get_index_price_returns_raw_api_payload(ticker: IndexTicker) -> N
 
 async def test_get_index_price_accepts_explicit_retry_policy() -> None:
     """An explicitly supplied retry policy remains compatible with the client."""
-    timeout = aiohttp.ClientTimeout(total=TESTNET_TIMEOUT_SECONDS)
     retry_policy = RetryPolicy(
         attempts=1,
         backoff=0,
         retryable_exceptions=(DeribitUnavailableError,),
     )
 
-    async with aiohttp.ClientSession(base_url=BASE_URL, timeout=timeout) as http_client:
-        client = DeribitClient(http_client, retry_policy=retry_policy)
+    async with started_deribit_client(retry_policy=retry_policy) as client:
         payload = await client.get_index_price(IndexTicker.BTC_USD)
 
     assert payload["jsonrpc"] == "2.0"

@@ -16,6 +16,9 @@ __pycache__/
 # Quality gate runtime state
 /.quality-gate/
 
+# Agent artifacts
+/.agents/
+
 # IDE
 .idea/
 .vscode/

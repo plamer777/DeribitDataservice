@@ -45,6 +45,12 @@ class DeribitUnavailableError(DeribitError):
         self.retry_after = retry_after
 
 
+class DeribitClientStateError(DeribitError):
+    """Deribit client was used outside its managed lifecycle."""
+
+    default_message = "Deribit client is not started"
+
+
 class DeribitResponseError(DeribitError):
     """Deribit returned an invalid or unexpected response."""
 

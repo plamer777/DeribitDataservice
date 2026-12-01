@@ -7,7 +7,7 @@ from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.core.settings import DB_POOL_PRE_PING, Settings
+from app.core.settings import Settings
 
 
 class PersistenceFactory:
@@ -42,7 +42,7 @@ class PersistenceFactory:
             )
             self._engine = create_async_engine(
                 db_url,
-                pool_pre_ping=DB_POOL_PRE_PING,
+                pool_pre_ping=self._config.DB_POOL_PRE_PING,
             )
         return self._engine
 

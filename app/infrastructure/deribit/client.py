@@ -6,17 +6,19 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
-from typing import Any
+from typing import Any, Self
 
 import aiohttp
 
 from app.core.settings import DERIBIT_RETRYABLE_HTTP_STATUSES
+from app.domain.ticker import IndexTicker
+from app.infrastructure.deribit.client_settings import DeribitClientSettings
 from app.infrastructure.deribit.exceptions import (
+    DeribitClientStateError,
     DeribitRequestError,
     DeribitResponseError,
     DeribitUnavailableError,
 )
-from app.infrastructure.deribit.schemas import IndexTicker
 from app.infrastructure.policies.retry import RetryPolicy
 
 logger = logging.getLogger(__name__)
@@ -27,18 +29,57 @@ class DeribitClient:
 
     def __init__(
         self,
-        http_client: aiohttp.ClientSession,
+        session: aiohttp.ClientSession,
         retry_policy: RetryPolicy | None = None,
     ) -> None:
-        """Store the HTTP transport and optional retry policy.
+        """Store client configuration without opening loop-bound resources.
 
         Args:
-            http_client: Long-lived async session configured with the Deribit base URL.
+            session: Open aiohttp client session.
             retry_policy: Policy for transient failures. When omitted, every request
                 is executed exactly once.
         """
-        self._http = http_client
+        self._session: aiohttp.ClientSession | None = session
         self._retry_policy = retry_policy
+
+    @classmethod
+    def from_settings(
+        cls,
+        settings: DeribitClientSettings,
+        retry_policy: RetryPolicy | None = None,
+    ) -> Self:
+        """Create a configured client that owns its aiohttp session.
+
+        Args:
+            settings: Application settings carrying the Deribit base URL and timeouts.
+            retry_policy: Optional retry policy for transient failures.
+
+        Returns:
+            Configured client with an open aiohttp session.
+        """
+        timeout = aiohttp.ClientTimeout(
+            total=settings.DERIBIT_TIMEOUT_SECONDS,
+            connect=settings.DERIBIT_CONNECT_TIMEOUT_SECONDS,
+            sock_read=settings.DERIBIT_SOCK_READ_TIMEOUT_SECONDS,
+        )
+        session = aiohttp.ClientSession(
+            base_url=settings.DERIBIT_BASE_URL,
+            timeout=timeout,
+        )
+        return cls(session, retry_policy=retry_policy)
+
+    @property
+    def is_started(self) -> bool:
+        """Return whether the owned HTTP session is open."""
+        return self._session is not None and not self._session.closed
+
+    async def close(self) -> None:
+        """Close the owned aiohttp session and release connectors."""
+        if self._session is None:
+            return
+
+        await self._session.close()
+        self._session = None
 
     async def get_index_price(self, ticker: IndexTicker) -> dict[str, Any]:
         """Fetch the raw decoded payload of Deribit's ``get_index_price`` method.
@@ -55,6 +96,7 @@ class DeribitClient:
 
         return await self._retry_policy.run(
             operation=lambda: self._fetch_index_price(ticker),
+            retry_delay=self._server_retry_delay,
         )
 
     async def _fetch_index_price(self, ticker: IndexTicker) -> dict[str, Any]:
@@ -71,8 +113,10 @@ class DeribitClient:
             DeribitRequestError: The request was rejected permanently.
             DeribitResponseError: The response body is not a JSON object.
         """
+        session = self._require_session()
+
         try:
-            async with self._http.get(
+            async with session.get(
                 "public/get_index_price",
                 params={"index_name": ticker.value},
             ) as response:
@@ -92,6 +136,33 @@ class DeribitClient:
             raise DeribitResponseError(detail="top-level JSON value is not an object")
 
         return data
+
+    def _require_session(self) -> aiohttp.ClientSession:
+        """Return the open session or reject use outside the managed lifecycle.
+
+        Returns:
+            Open aiohttp session owned by this client.
+
+        Raises:
+            DeribitClientStateError: The client was not started or was closed.
+        """
+        if self._session is None or self._session.closed:
+            raise DeribitClientStateError()
+        return self._session
+
+    @staticmethod
+    def _server_retry_delay(exc: Exception) -> float | None:
+        """Expose a server-provided retry hint to the generic retry policy.
+
+        Args:
+            exc: Transient exception caught by the retry policy.
+
+        Returns:
+            `Retry-After` delay in seconds, or none to use exponential backoff.
+        """
+        if isinstance(exc, DeribitUnavailableError):
+            return exc.retry_after
+        return None
 
     @staticmethod
     def _check_http_status(status: int, headers: Mapping[str, str]) -> None:

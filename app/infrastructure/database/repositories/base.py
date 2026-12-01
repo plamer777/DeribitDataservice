@@ -6,8 +6,8 @@ from decimal import Decimal
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.domain.ticker import IndexTicker
 from app.infrastructure.database.models.price_history import PriceHistory
-from app.infrastructure.deribit.schemas import IndexTicker
 
 
 class AbstractPriceRepository(ABC):

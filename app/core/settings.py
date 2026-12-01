@@ -2,13 +2,20 @@
 
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+HTTP_URL_WITH_TRAILING_SLASH_PATTERN = r"^https?://[^\s/?#]+[^\s?#]*/$"
+REDIS_URL_PATTERN = r"^rediss?://(?:[^\s/@]+@)?[^\s/@:]+(?::\d+)?(?:/\d+)?/?$"
 
 
 class Settings(BaseSettings):
     """Typed view over `.env` and process environment variables."""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    APP_NAME: str = "Deribit Market Data Collector"
+    APP_VERSION: str = "0.1.0"
 
     API_HOST: str = "127.0.0.1"
     API_PORT: int = 8000
@@ -18,12 +25,28 @@ class Settings(BaseSettings):
     DB_USER: str = "postgres"
     DB_PASSWORD: str
     DB_NAME: str = "deribit"
+    DB_POOL_PRE_PING: bool = True
+    DB_RETRY_ATTEMPTS: int = 3
+    DB_RETRY_BACKOFF_SECONDS: float = 0.5
 
-    DERIBIT_BASE_URL: str = "https://test.deribit.com/api/v2/"
-    DERIBIT_TIMEOUT_SECONDS: float = 10.0
+    DERIBIT_BASE_URL: str = Field(
+        default="https://test.deribit.com/api/v2/",
+        pattern=HTTP_URL_WITH_TRAILING_SLASH_PATTERN,
+    )
+    DERIBIT_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0)
+    DERIBIT_CONNECT_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0)
+    DERIBIT_SOCK_READ_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0)
+    DERIBIT_RETRY_ATTEMPTS: int = Field(default=3, ge=1)
+    DERIBIT_RETRY_BACKOFF_SECONDS: float = Field(default=0.5, ge=0)
 
-    CELERY_BROKER_URL: str = "redis://localhost:6379/0"
-    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/0"
+    CELERY_BROKER_URL: str = Field(
+        default="redis://localhost:6379/0",
+        pattern=REDIS_URL_PATTERN,
+    )
+    CELERY_RESULT_BACKEND: str = Field(
+        default="redis://localhost:6379/0",
+        pattern=REDIS_URL_PATTERN,
+    )
 
     LOG_LEVEL: str = "INFO"
 
@@ -33,10 +56,6 @@ def get_settings() -> Settings:
     """Return the shared settings instance."""
     return Settings()
 
-
-DB_POOL_PRE_PING = True
-DB_RETRY_ATTEMPTS = 3
-DB_RETRY_BACKOFF_SECONDS = 0.5
 
 DERIBIT_RETRYABLE_RPC_CODES = {
     10028,  # too_many_requests
