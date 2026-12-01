@@ -2,9 +2,9 @@
 
 import pytest
 
+from app.domain.ticker import IndexTicker
 from app.infrastructure.deribit.client import DeribitClient
 from app.infrastructure.deribit.exceptions import DeribitClientStateError
-from app.infrastructure.deribit.schemas import IndexTicker
 from tests.clients.helpers.builders import deribit_settings
 
 

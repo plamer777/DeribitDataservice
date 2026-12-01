@@ -4,8 +4,8 @@ from decimal import Decimal
 
 import pytest
 
+from app.domain.ticker import IndexTicker
 from app.infrastructure.deribit.exceptions import DeribitUnavailableError
-from app.infrastructure.deribit.schemas import IndexTicker
 from app.infrastructure.policies.retry import RetryPolicy
 from tests.clients.helpers.http import started_deribit_client
 

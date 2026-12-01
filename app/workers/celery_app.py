@@ -1,8 +1,12 @@
 """Celery application and schedule configuration for market data collection."""
 
+import logging
+
 from celery import Celery
 from celery.schedules import schedule
+from celery.signals import setup_logging
 
+from app.core.logging import configure_logging
 from app.core.settings import get_settings
 
 settings = get_settings()
@@ -33,3 +37,15 @@ celery_app.conf.update(
         },
     },
 )
+
+
+@setup_logging.connect
+def configure_celery_logging(*, loglevel: int | None = None, **_kwargs: object) -> None:
+    """Configure project console logging instead of Celery's default setup.
+
+    Args:
+        loglevel: Numeric level selected by the Celery CLI, when present.
+        _kwargs: Additional signal arguments unused by this receiver.
+    """
+    level_name = settings.LOG_LEVEL if loglevel is None else logging.getLevelName(loglevel)
+    configure_logging(level_name)

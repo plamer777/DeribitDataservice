@@ -17,3 +17,15 @@ async def test_app_factory_places_container_in_state_and_manages_lifespan() -> N
         assert container.deribit_client.is_started
 
     assert not container.is_started
+
+
+def test_app_factory_uses_injected_application_metadata() -> None:
+    """FastAPI metadata is supplied explicitly instead of runtime settings."""
+    app = AppFactory(
+        build_container(),
+        app_name="Collector Test",
+        app_version="9.9.9",
+    ).create()
+
+    assert app.title == "Collector Test"
+    assert app.version == "9.9.9"

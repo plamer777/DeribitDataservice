@@ -14,12 +14,6 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    APP_NAME: str = "Deribit Market Data Collector"
-    APP_VERSION: str = "0.1.0"
-
-    API_HOST: str = "127.0.0.1"
-    API_PORT: int = 8000
-
     DB_HOST: str = "localhost"
     DB_PORT: int = 5432
     DB_USER: str = "postgres"
@@ -55,6 +49,13 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Return the shared settings instance."""
     return Settings()
+
+
+APP_NAME: str = "Deribit Market Data Collector"
+APP_VERSION: str = "0.1.0"
+
+API_HOST: str = "127.0.0.1"
+API_PORT: int = 8000
 
 
 DERIBIT_RETRYABLE_RPC_CODES = {

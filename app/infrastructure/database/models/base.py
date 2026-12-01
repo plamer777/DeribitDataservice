@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, func
+from sqlalchemy import BigInteger, DateTime
 from sqlmodel import Field, SQLModel
 
 
@@ -15,11 +15,8 @@ class BaseDBModel(SQLModel):
         sa_type=BigInteger,
     )
 
-    created_at: datetime | None = Field(
+    deleted_at: datetime | None = Field(
         default=None,
         sa_type=DateTime(timezone=True),
-        sa_column_kwargs={
-            "nullable": False,
-            "server_default": func.now(),
-        },
+        nullable=True,
     )
