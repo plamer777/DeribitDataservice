@@ -3,6 +3,7 @@
 from fastapi import Request
 
 from app.core.container import Container
+from app.infrastructure.database.models.price_history import PriceHistory
 from app.infrastructure.database.repositories.base import AbstractPriceRepository
 from app.infrastructure.deribit.client import DeribitClient
 
@@ -31,7 +32,7 @@ def get_deribit_client(request: Request) -> DeribitClient:
     return get_container(request).deribit_client
 
 
-def get_price_repository(request: Request) -> AbstractPriceRepository:
+def get_price_repository(request: Request) -> AbstractPriceRepository[PriceHistory]:
     """Return the price repository for injection into endpoints.
 
     Args:

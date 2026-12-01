@@ -41,7 +41,7 @@ class Container:
         return self._persistence_factory
 
     @property
-    def price_repository(self) -> AbstractPriceRepository:
+    def price_repository(self) -> AbstractPriceRepository[PriceHistory]:
         """Return the stateless price repository."""
         return self._price_repository
 

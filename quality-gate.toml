@@ -20,12 +20,12 @@ package_structure = true
 pyright = true
 semgrep = true
 complexipy = true
-migration_graph = false
-alembic_check = false
+migration_graph = true
+alembic_check = true
 openapi = false
 constants = true
 test_structure = true
-squawk = false
+squawk = true
 
 [execution]
 light_workers = 4
@@ -49,6 +49,11 @@ max_complexity_allowed = 15
 [test_structure]
 conftest_reexports_only = true
 allow_module_fixtures = false
+
+[squawk]
+render_alembic = true
+pg_version = "17"
+excluded_rules = ["prefer-text-field"]
 
 [database]
 service = "DeribitDataservice"

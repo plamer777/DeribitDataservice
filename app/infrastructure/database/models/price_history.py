@@ -1,18 +1,18 @@
-"""
-Database model for price history.
-"""
+"""Database model for price history."""
+
 from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Column,
-    Index,
+    Enum as SQLAlchemyEnum,
     Numeric,
-    String,
+    UniqueConstraint,
 )
 from sqlmodel import Field
 
+from app.domain.ticker import IndexTicker
 from app.infrastructure.database.models.base import BaseDBModel
 
 
@@ -23,20 +23,25 @@ class PriceHistory(BaseDBModel, table=True):
 
     __table_args__ = (
         CheckConstraint(
-            "ticker IN ('btc_usd', 'eth_usd')",
-            name="ck_price_history_ticker",
+            "price > 0",
+            name="ck_price_history_price_positive",
         ),
-        Index(
-            "uq_price_history_ticker_timestamp",
+        UniqueConstraint(
             "ticker",
             "timestamp",
-            unique=True,
+            name="uq_price_history_ticker_timestamp",
         ),
     )
 
-    ticker: str = Field(
+    ticker: IndexTicker = Field(
         sa_column=Column(
-            String(16),
+            SQLAlchemyEnum(
+                IndexTicker,
+                values_callable=lambda tickers: [ticker.value for ticker in tickers],
+                native_enum=False,
+                create_constraint=True,
+                name="ck_price_history_ticker",
+            ),
             nullable=False,
         ),
     )
@@ -46,6 +51,8 @@ class PriceHistory(BaseDBModel, table=True):
             Numeric(28, 12),
             nullable=False,
         ),
+        description="Price in USD",
+        gt=0,
     )
 
     timestamp: int = Field(

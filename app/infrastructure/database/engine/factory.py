@@ -24,6 +24,23 @@ class PersistenceFactory:
         self._sessions: async_sessionmaker[AsyncSession] | None = None
 
     @property
+    def database_url(self) -> URL:
+        """Build the PostgreSQL URL from structured settings.
+
+        Returns:
+            SQLAlchemy URL object with password quoting handled by SQLAlchemy.
+        """
+        return URL(
+            "postgresql+asyncpg",
+            username=self._config.DB_USER,
+            password=self._config.DB_PASSWORD,
+            host=self._config.DB_HOST,
+            port=self._config.DB_PORT,
+            database=self._config.DB_NAME,
+            query={},
+        )
+
+    @property
     def engine(self) -> AsyncEngine:
         """Return the shared async engine, created on first access.
 
@@ -31,17 +48,8 @@ class PersistenceFactory:
             `AsyncEngine` bound to the PostgreSQL URL built from settings.
         """
         if self._engine is None:
-            db_url = URL(
-                "postgresql+asyncpg",
-                username=self._config.DB_USER,
-                password=self._config.DB_PASSWORD,
-                host=self._config.DB_HOST,
-                port=self._config.DB_PORT,
-                database=self._config.DB_NAME,
-                query={},
-            )
             self._engine = create_async_engine(
-                db_url,
+                self.database_url,
                 pool_pre_ping=self._config.DB_POOL_PRE_PING,
             )
         return self._engine
@@ -63,12 +71,17 @@ class PersistenceFactory:
 
     @asynccontextmanager
     async def get_session(self) -> AsyncIterator[AsyncSession]:
-        """Yield one transactional session.
+        """Yield one session with caller-owned transaction boundaries.
+
+        SQLAlchemy still starts a database transaction lazily on first use.
+        The caller decides when to flush, commit, or roll back; one session may
+        therefore contain multiple sequential transactions. Closing the context
+        releases the connection and rolls back any unfinished transaction.
 
         Yields:
-            SQLModel async session wrapped in an explicit transaction.
+            SQLModel async session without a pre-opened transaction.
         """
-        async with self.sessions() as session, session.begin():
+        async with self.sessions() as session:
             yield session
 
     async def close(self) -> None:

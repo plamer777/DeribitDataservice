@@ -3,35 +3,40 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from decimal import Decimal
+from typing import Protocol
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.domain.ticker import IndexTicker
-from app.infrastructure.database.models.price_history import PriceHistory
 
 
-class AbstractPriceRepository(ABC):
-    """SQL boundary for price history records."""
+class PriceRecordProtocol(Protocol):
+    """Structural shape required from a price history entity."""
+
+    id: int | None
+    ticker: IndexTicker
+    price: Decimal
+    timestamp: int
+
+
+class AbstractPriceRepository[PriceRecordT: PriceRecordProtocol](ABC):
+    """SQL boundary for price history records of one entity shape."""
 
     @abstractmethod
     async def create(
         self,
         session: AsyncSession,
-        ticker: IndexTicker,
-        price: Decimal,
-        timestamp: int,
-    ) -> PriceHistory:
+        record: PriceRecordT,
+    ) -> PriceRecordT:
         """Persist a new price observation."""
-        raise NotImplementedError
 
     @abstractmethod
     async def get_latest(
         self,
         session: AsyncSession,
         ticker: IndexTicker,
-    ) -> PriceHistory | None:
+    ) -> PriceRecordT | None:
         """Return the latest price observation for a ticker."""
-        raise NotImplementedError
 
     @abstractmethod
     async def get_by_ticker(
@@ -40,9 +45,8 @@ class AbstractPriceRepository(ABC):
         ticker: IndexTicker,
         limit: int,
         offset: int,
-    ) -> Sequence[PriceHistory]:
+    ) -> Sequence[PriceRecordT]:
         """Return paginated price history for a ticker."""
-        raise NotImplementedError
 
     @abstractmethod
     async def get_by_period(
@@ -54,9 +58,8 @@ class AbstractPriceRepository(ABC):
         end_timestamp: int,
         limit: int,
         offset: int,
-    ) -> Sequence[PriceHistory]:
+    ) -> Sequence[PriceRecordT]:
         """Return price observations within a timestamp range."""
-        raise NotImplementedError
 
     @abstractmethod
     async def count_by_ticker(
@@ -65,7 +68,6 @@ class AbstractPriceRepository(ABC):
         ticker: IndexTicker,
     ) -> int:
         """Return the number of observations for a ticker."""
-        raise NotImplementedError
 
     @abstractmethod
     async def count_by_period(
@@ -77,4 +79,3 @@ class AbstractPriceRepository(ABC):
         end_timestamp: int,
     ) -> int:
         """Return the number of observations within a timestamp range."""
-        raise NotImplementedError

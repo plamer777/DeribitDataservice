@@ -1,10 +1,9 @@
 """SQLModel implementation of the price history repository."""
 
 from collections.abc import Sequence
-from decimal import Decimal
 
 from sqlalchemy import func
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.domain.ticker import IndexTicker
@@ -12,7 +11,7 @@ from app.infrastructure.database.models.price_history import PriceHistory
 from app.infrastructure.database.repositories.base import AbstractPriceRepository
 
 
-class PriceRepository(AbstractPriceRepository):
+class PriceRepository(AbstractPriceRepository[PriceHistory]):
     """Persist and query price observations through SQLModel."""
 
     def __init__(self, model: type[PriceHistory]) -> None:
@@ -26,17 +25,9 @@ class PriceRepository(AbstractPriceRepository):
     async def create(
         self,
         session: AsyncSession,
-        ticker: IndexTicker,
-        price: Decimal,
-        timestamp: int,
+        record: PriceHistory,
     ) -> PriceHistory:
-        """Persist a new price observation."""
-        record = self._model(
-            ticker=ticker.value,
-            price=price,
-            timestamp=timestamp,
-        )
-
+        """Persist a fully assembled price observation."""
         session.add(record)
         await session.flush()
         await session.refresh(record)
@@ -51,8 +42,8 @@ class PriceRepository(AbstractPriceRepository):
         """Return the latest price observation for a ticker."""
         statement = (
             select(self._model)
-            .where(self._model.ticker == ticker.value)
-            .order_by(self._model.timestamp.desc())
+            .where(self._model.ticker == ticker)
+            .order_by(col(self._model.timestamp).desc())
             .limit(1)
         )
 
@@ -69,8 +60,8 @@ class PriceRepository(AbstractPriceRepository):
         """Return paginated price history for a ticker."""
         statement = (
             select(self._model)
-            .where(self._model.ticker == ticker.value)
-            .order_by(self._model.timestamp.desc())
+            .where(self._model.ticker == ticker)
+            .order_by(col(self._model.timestamp).desc())
             .limit(limit)
             .offset(offset)
         )
@@ -92,11 +83,11 @@ class PriceRepository(AbstractPriceRepository):
         statement = (
             select(self._model)
             .where(
-                self._model.ticker == ticker.value,
+                self._model.ticker == ticker,
                 self._model.timestamp >= start_timestamp,
                 self._model.timestamp < end_timestamp,
             )
-            .order_by(self._model.timestamp.desc())
+            .order_by(col(self._model.timestamp).desc())
             .limit(limit)
             .offset(offset)
         )
@@ -111,9 +102,9 @@ class PriceRepository(AbstractPriceRepository):
     ) -> int:
         """Return the number of observations for a ticker."""
         statement = (
-            select(func.count())
+            select(func.count(col(self._model.id)))
             .select_from(self._model)
-            .where(self._model.ticker == ticker.value)
+            .where(self._model.ticker == ticker)
         )
 
         result = await session.exec(statement)
@@ -129,10 +120,10 @@ class PriceRepository(AbstractPriceRepository):
     ) -> int:
         """Return the number of observations within a timestamp range."""
         statement = (
-            select(func.count())
+            select(func.count(col(self._model.id)))
             .select_from(self._model)
             .where(
-                self._model.ticker == ticker.value,
+                self._model.ticker == ticker,
                 self._model.timestamp >= start_timestamp,
                 self._model.timestamp < end_timestamp,
             )

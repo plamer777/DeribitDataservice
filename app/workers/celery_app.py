@@ -1,7 +1,5 @@
 """Celery application and schedule configuration for market data collection."""
 
-import logging
-
 from celery import Celery
 from celery.schedules import schedule
 from celery.signals import setup_logging
@@ -40,12 +38,15 @@ celery_app.conf.update(
 
 
 @setup_logging.connect
-def configure_celery_logging(*, loglevel: int | None = None, **_kwargs: object) -> None:
+def configure_celery_logging(**_kwargs: object) -> None:
     """Configure project console logging instead of Celery's default setup.
 
+    Celery passes its CLI logging arguments to this receiver, but they are
+    intentionally ignored: Celery cannot distinguish an explicit CLI default
+    from the built-in fallback, so `Settings.LOG_LEVEL` remains the single
+    source of truth.
+
     Args:
-        loglevel: Numeric level selected by the Celery CLI, when present.
-        _kwargs: Additional signal arguments unused by this receiver.
+        _kwargs: Celery logging signal arguments unused by this receiver.
     """
-    level_name = settings.LOG_LEVEL if loglevel is None else logging.getLevelName(loglevel)
-    configure_logging(level_name)
+    configure_logging(settings.LOG_LEVEL)
