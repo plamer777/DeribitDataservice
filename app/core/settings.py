@@ -1,0 +1,56 @@
+"""Application settings and constants loaded from the environment."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed view over `.env` and process environment variables."""
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    API_HOST: str = "127.0.0.1"
+    API_PORT: int = 8000
+
+    DB_HOST: str = "localhost"
+    DB_PORT: int = 5432
+    DB_USER: str = "postgres"
+    DB_PASSWORD: str
+    DB_NAME: str = "deribit"
+
+    DERIBIT_BASE_URL: str = "https://test.deribit.com/api/v2/"
+    DERIBIT_TIMEOUT_SECONDS: float = 10.0
+
+    CELERY_BROKER_URL: str = "redis://localhost:6379/0"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/0"
+
+    LOG_LEVEL: str = "INFO"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return the shared settings instance."""
+    return Settings()
+
+
+DB_POOL_PRE_PING = True
+DB_RETRY_ATTEMPTS = 3
+DB_RETRY_BACKOFF_SECONDS = 0.5
+
+DERIBIT_RETRYABLE_RPC_CODES = {
+    10028,  # too_many_requests
+    10040,  # retry
+    10066,  # too_many_concurrent_requests
+    11051,  # system_maintenance
+    11094,  # internal_server_error
+    13028,  # temporarily_unavailable
+}
+
+DERIBIT_RETRYABLE_HTTP_STATUSES = {
+    429,
+    500,
+    502,
+    503,
+    504,
+}

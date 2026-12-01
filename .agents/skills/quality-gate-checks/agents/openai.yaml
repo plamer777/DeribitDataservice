@@ -1,0 +1,4 @@
+interface:
+  display_name: "Качество Python-рефакторинга"
+  short_description: "Безопасный рефакторинг и quality gates"
+  default_prompt: "Используй $quality-gate-checks для безопасного Python-рефакторинга и запуска quality gates репозитория."

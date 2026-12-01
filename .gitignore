@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+
+# Virtual environment
+.venv/
+
+# Environment secrets
+.env
+
+# Quality gate runtime state
+/.quality-gate/
+
+# IDE
+.idea/
+.vscode/
+.coverage
+coverage.xml
+htmlcov/
+
+AGENTS.md
+DERIBIT_IMPLEMENTATION_PLAN.md
+Тестовое Задание Backend Junior.pdf
