@@ -7,7 +7,7 @@ import pytest
 from app.domain.ticker import IndexTicker
 from app.infrastructure.deribit.exceptions import DeribitUnavailableError
 from app.infrastructure.policies.retry import RetryPolicy
-from tests.clients.helpers.http import started_deribit_client
+from tests.clients.helpers.http import started_live_deribit_client
 
 pytestmark = pytest.mark.live
 
@@ -15,7 +15,7 @@ pytestmark = pytest.mark.live
 @pytest.mark.parametrize("ticker", [IndexTicker.BTC_USD, IndexTicker.ETH_USD])
 async def test_get_index_price_returns_raw_api_payload(ticker: IndexTicker) -> None:
     """The client returns the complete decoded API payload without schema filtering."""
-    async with started_deribit_client() as client:
+    async with started_live_deribit_client() as client:
         payload = await client.get_index_price(ticker)
 
     assert payload["jsonrpc"] == "2.0"
@@ -29,12 +29,12 @@ async def test_get_index_price_returns_raw_api_payload(ticker: IndexTicker) -> N
 async def test_get_index_price_accepts_explicit_retry_policy() -> None:
     """An explicitly supplied retry policy remains compatible with the client."""
     retry_policy = RetryPolicy(
-        attempts=1,
-        backoff=0,
+        attempts=3,
+        backoff=0.5,
         retryable_exceptions=(DeribitUnavailableError,),
     )
 
-    async with started_deribit_client(retry_policy=retry_policy) as client:
+    async with started_live_deribit_client(retry_policy=retry_policy) as client:
         payload = await client.get_index_price(IndexTicker.BTC_USD)
 
     assert payload["jsonrpc"] == "2.0"

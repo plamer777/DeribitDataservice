@@ -112,6 +112,24 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  bot:
+    build:
+      context: .
+      target: runtime
+    command: python -m app.bots.telegram.main
+    env_file:
+      - .env
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      test:
+        condition: service_completed_successfully
+    profiles: ["telegram"]
+    restart: on-failure
+
 volumes:
   pgdata:
   redis_data:

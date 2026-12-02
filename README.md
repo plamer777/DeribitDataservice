@@ -10,6 +10,7 @@
 - FastAPI + `fastapi-pagination`
 - PostgreSQL 17 + SQLAlchemy 2 / SQLModel + Alembic
 - Celery 5 + Redis (broker/backend), Celery Beat
+- pyTelegramBotAPI (опциональный Telegram bot)
 - aiohttp для Deribit transport
 - pytest / pytest-asyncio
 
@@ -161,6 +162,9 @@ uv run celery -A app.workers.celery_app:celery_app beat --loglevel=INFO
 | `DERIBIT_RETRY_BACKOFF_SECONDS` | Базовая задержка backoff | `0.5` |
 | `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND` | Redis URL | `redis://localhost:6379/0` |
 | `COLLECTION_INTERVAL_SECONDS` | Интервал Beat | `60` |
+| `TELEGRAM_BOT_TOKEN` | Токен BotFather; без него бот отключён | — |
+| `TELEGRAM_HISTORY_PAGE_SIZE` | Записей на страницу истории в боте | `5`, `1..10` |
+| `TELEGRAM_POLLING_TIMEOUT_SECONDS` | Long-polling timeout | `30` |
 | `LOG_LEVEL` | Уровень логирования (включая Celery) | `INFO` |
 
 ## API
@@ -229,6 +233,49 @@ GET /api/v1/prices/by-date?ticker=btc_usd&date_from=1714521600&date_to=171460799
 - `404` — `/prices/latest` без записей;
 - `422` — неизвестный ticker, неверный период или пагинация;
 - `500` — непредвиденная ошибка без traceback в ответе.
+
+## Telegram bot
+
+Бот — отдельный опциональный сервис. Он не обращается к Deribit и не пишет в БД:
+читает данные через `PriceQueryService` и отвечает в HTML.
+
+1. Получить токен у [@BotFather](https://t.me/BotFather).
+2. Заполнить в `.env`:
+
+```dotenv
+TELEGRAM_BOT_TOKEN=123456:replace-me
+```
+
+3. Запустить только бота (или весь стек с ботом):
+
+```bash
+docker compose --profile telegram up -d bot
+# весь стек:
+docker compose --profile telegram up -d
+```
+
+Без профиля `telegram` контейнер бота не создаётся, поэтому `docker compose up`
+работает без токена. Если профиль включён без токена, бот пишет warning и
+завершается с кодом 0 без restart-loop (`restart: on-failure`).
+
+Команды:
+
+| Команда | Назначение |
+|---|---|
+| `/start` | приветствие и кнопки тикеров |
+| `/help` | справка и форматы дат |
+| `/latest [ticker]` | последняя цена по тикеру; без аргумента — кнопки |
+| `/prices [ticker] [page]` | все сохранённые данные по тикеру с пагинацией |
+| `/by_date <ticker> <date_from> [date_to]` | диапазон `[from, to]`, одна дата = весь день |
+
+Особенности:
+
+- ответы в `HTML`, все динамические значения экранируются;
+- время отображается в UTC;
+- даты принимаются как `2024-05-01`, ISO datetime или UNIX seconds;
+- любой ввод (неизвестная команда, текст, медиа, битая кнопка) получает ответ;
+- одновременно должен работать один polling-инстанс;
+- команды публикуются в нативное меню Telegram (`set_my_commands`), поэтому доступны через кнопку меню рядом с полем ввода.
 
 ## База данных
 

@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 HTTP_URL_WITH_TRAILING_SLASH_PATTERN = r"^https?://[^\s/?#]+[^\s?#]*/$"
@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     )
 
     COLLECTION_INTERVAL_SECONDS: float = Field(default=60.0, gt=0)
+
+    TELEGRAM_BOT_TOKEN: SecretStr | None = None
+    TELEGRAM_HISTORY_PAGE_SIZE: int = Field(default=5, ge=1, le=10)
+    TELEGRAM_POLLING_TIMEOUT_SECONDS: int = Field(default=30, ge=1)
 
     LOG_LEVEL: str = "INFO"
 
