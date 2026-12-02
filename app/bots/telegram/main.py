@@ -64,7 +64,7 @@ def main() -> None:
     for attempt in range(1, settings.TELEGRAM_STARTUP_ATTEMPTS + 1):
         try:
             exit_code = asyncio.run(run_bot(settings))
-        except Exception:  # noqa: BLE001 - process boundary must retry transient startup failures
+        except Exception:
             logger.exception("telegram bot startup attempt %d failed", attempt)
             exit_code = 1
 
