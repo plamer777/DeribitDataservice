@@ -10,9 +10,9 @@ from typing import Any, Self
 
 import aiohttp
 
-from app.application.contracts.deribit import AbstractDeribitClient
 from app.core.settings import DERIBIT_RETRYABLE_HTTP_STATUSES
 from app.domain.ticker import IndexTicker
+from app.infrastructure.deribit.base import AbstractDeribitClient
 from app.infrastructure.deribit.client_settings import DeribitClientSettings
 from app.infrastructure.deribit.exceptions import (
     DeribitClientStateError,

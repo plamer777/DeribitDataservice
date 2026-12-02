@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 
 from telebot.apihelper import ApiTelegramException
 
@@ -27,8 +28,8 @@ async def run_bot(settings: Settings | None = None) -> int:
     config = settings or get_settings()
     token = config.TELEGRAM_BOT_TOKEN
     if token is None or not token.get_secret_value().strip():
-        logger.warning("telegram bot disabled: TELEGRAM_BOT_TOKEN is not set")
-        return 0
+        logger.error("TELEGRAM_BOT_TOKEN is not set; telegram bot cannot start")
+        return 2
 
     container = TelegramBotContainer(config)
     container.start()
@@ -44,7 +45,7 @@ async def run_bot(settings: Settings | None = None) -> int:
     except ApiTelegramException as error:
         if error.error_code in (401, 404):
             logger.warning("telegram bot token is invalid: %s", error.description)
-            return 1
+            return 2
         raise
     finally:
         try:
@@ -56,10 +57,32 @@ async def run_bot(settings: Settings | None = None) -> int:
 
 
 def main() -> None:
-    """Configure logging and run the bot in a fresh event loop."""
+    """Configure logging and run the bot with bounded startup retries."""
     settings = get_settings()
     configure_logging(settings.LOG_LEVEL)
-    raise SystemExit(asyncio.run(run_bot(settings)))
+
+    for attempt in range(1, settings.TELEGRAM_STARTUP_ATTEMPTS + 1):
+        try:
+            exit_code = asyncio.run(run_bot(settings))
+        except Exception:  # noqa: BLE001 - process boundary must retry transient startup failures
+            logger.exception("telegram bot startup attempt %d failed", attempt)
+            exit_code = 1
+
+        if exit_code == 0:
+            return
+        if exit_code == 2:
+            raise SystemExit(2)
+
+        if attempt < settings.TELEGRAM_STARTUP_ATTEMPTS:
+            logger.warning(
+                "telegram bot startup retry %d/%d in %.1fs",
+                attempt + 1,
+                settings.TELEGRAM_STARTUP_ATTEMPTS,
+                settings.TELEGRAM_STARTUP_RETRY_DELAY_SECONDS,
+            )
+            time.sleep(settings.TELEGRAM_STARTUP_RETRY_DELAY_SECONDS)
+
+    raise SystemExit(1)
 
 
 if __name__ == "__main__":

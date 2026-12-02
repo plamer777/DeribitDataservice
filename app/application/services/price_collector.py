@@ -5,7 +5,6 @@ from collections.abc import Sequence
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.application.contracts.deribit import AbstractDeribitClient
 from app.application.factories.price_observation import PriceObservationFactory
 from app.application.normalization.tickers import IndexTickerNormalizer
 from app.application.reporting.collection import CollectionReporter
@@ -14,6 +13,7 @@ from app.domain.ticker import IndexTicker
 from app.infrastructure.database.engine.factory import PersistenceFactory
 from app.infrastructure.database.models.price_history import PriceHistory
 from app.infrastructure.database.repositories.base import AbstractPriceRepository
+from app.infrastructure.deribit.base import AbstractDeribitClient
 from app.infrastructure.deribit.exceptions import DeribitError
 from app.schemas.collection import PriceCollectionFailure, PriceCollectionReport
 

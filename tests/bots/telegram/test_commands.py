@@ -65,7 +65,7 @@ def test_parse_price_arguments_allows_keyboard_and_value() -> None:
 
 
 def test_parse_history_arguments_supports_optional_page() -> None:
-    """History parses optional ticker and page."""
+    """History parses an optional ticker and page."""
     assert parse_history_arguments([]) == (None, 1)
     assert parse_history_arguments(["eth_usd", "2"]) == (IndexTicker.ETH_USD, 2)
 

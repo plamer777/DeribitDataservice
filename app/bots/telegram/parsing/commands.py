@@ -65,7 +65,7 @@ def parse_price_arguments(args: list[str]) -> IndexTicker | None:
 
 
 def parse_history_arguments(args: list[str]) -> tuple[IndexTicker | None, int]:
-    """Parse `/history` arguments; no ticker means the keyboard should be shown."""
+    """Parse `/prices` arguments; no ticker means the keyboard should be shown."""
     if len(args) > 2:
         raise HistoryUsageError
 

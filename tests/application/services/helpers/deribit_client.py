@@ -3,8 +3,8 @@
 from collections.abc import Mapping
 from typing import Any
 
-from app.application.contracts.deribit import AbstractDeribitClient
 from app.domain.ticker import IndexTicker
+from app.infrastructure.deribit.base import AbstractDeribitClient
 
 PayloadOutcome = dict[str, Any] | Exception
 

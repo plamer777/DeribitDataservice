@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     TELEGRAM_BOT_TOKEN: SecretStr | None = None
     TELEGRAM_HISTORY_PAGE_SIZE: int = Field(default=5, ge=1, le=10)
     TELEGRAM_POLLING_TIMEOUT_SECONDS: int = Field(default=30, ge=1)
+    TELEGRAM_STARTUP_ATTEMPTS: int = Field(default=3, ge=1)
+    TELEGRAM_STARTUP_RETRY_DELAY_SECONDS: float = Field(default=5.0, ge=0)
 
     LOG_LEVEL: str = "INFO"
 
@@ -63,8 +65,6 @@ def get_settings() -> Settings:
 APP_NAME: str = "Deribit Market Data Collector"
 APP_VERSION: str = "0.1.0"
 
-API_HOST: str = "127.0.0.1"
-API_PORT: int = 8000
 
 
 

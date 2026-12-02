@@ -1,4 +1,4 @@
-"""Application-level contract for fetching Deribit index price payloads."""
+"""Contract for fetching Deribit index price payloads."""
 
 from abc import ABC, abstractmethod
 from typing import Any
