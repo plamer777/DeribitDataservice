@@ -12,7 +12,12 @@ REDIS_URL_PATTERN = r"^rediss?://(?:[^\s/@]+@)?[^\s/@:]+(?::\d+)?(?:/\d+)?/?$"
 class Settings(BaseSettings):
     """Typed view over `.env` and process environment variables."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
 
     DB_HOST: str = "localhost"
     DB_PORT: int = 5432
@@ -20,8 +25,6 @@ class Settings(BaseSettings):
     DB_PASSWORD: str
     DB_NAME: str = "deribit"
     DB_POOL_PRE_PING: bool = True
-    DB_RETRY_ATTEMPTS: int = 3
-    DB_RETRY_BACKOFF_SECONDS: float = 0.5
 
     DERIBIT_BASE_URL: str = Field(
         default="https://test.deribit.com/api/v2/",
@@ -58,6 +61,7 @@ APP_VERSION: str = "0.1.0"
 
 API_HOST: str = "127.0.0.1"
 API_PORT: int = 8000
+
 
 
 DERIBIT_RETRYABLE_RPC_CODES = {

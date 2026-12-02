@@ -19,7 +19,10 @@ from app.infrastructure.database.repositories.price_repo import PriceRepository
 from tests.application.services.helpers.builders import build_query_service
 from tests.application.services.helpers.data import PERIOD_END, PERIOD_START
 from tests.infrastructure.database.fixtures.database import SeedPriceHistory
-from tests.infrastructure.database.helpers.builders import build_price_history
+from tests.infrastructure.database.helpers.builders import (
+    build_price_history,
+    build_price_history_series,
+)
 
 
 async def test_get_latest_returns_newest_committed_record(
@@ -29,23 +32,14 @@ async def test_get_latest_returns_newest_committed_record(
 ) -> None:
     """Latest reads observe committed data and accept normalized string tickers."""
     await seed_price_history(
-        [
-            build_price_history(
-                ticker=IndexTicker.BTC_USD,
-                price=Decimal("100.1"),
-                timestamp=100,
-            ),
-            build_price_history(
-                ticker=IndexTicker.BTC_USD,
-                price=Decimal("300.3"),
-                timestamp=300,
-            ),
-            build_price_history(
-                ticker=IndexTicker.BTC_USD,
-                price=Decimal("200.2"),
-                timestamp=200,
-            ),
-        ]
+        build_price_history_series(
+            IndexTicker.BTC_USD,
+            [
+                (100, Decimal("100.1")),
+                (300, Decimal("300.3")),
+                (200, Decimal("200.2")),
+            ],
+        )
     )
     service = build_query_service(price_repository, persistence_factory)
 

@@ -21,7 +21,9 @@ class PeriodResolver:
             - ISO 8601 strings such as `2024-05-01`, `2024-05-01T12:30:00`,
               `2024-05-01 12:30:00`, `2024-05-01T12:30:00Z`,
               `2024-05-01T12:30:00+03:00` and `20240501T123000`;
-            - UNIX timestamps as integers or floats.
+            - UNIX timestamps as integers or floats;
+            - numeric strings with at least 9 digits (HTTP query parameters)
+              are treated as UNIX seconds, so `20240501` still means a date.
 
         Date-only boundaries cover the whole day: the start is 00:00:00 and the
         end is 23:59:59 of the given date. Equal boundaries are valid, so two
@@ -44,6 +46,10 @@ class PeriodResolver:
         """Convert one boundary into whole UNIX seconds UTC."""
         if isinstance(boundary, (int, float)):
             return int(boundary)
+        if isinstance(boundary, str):
+            numeric_timestamp = _numeric_timestamp(boundary)
+            if numeric_timestamp is not None:
+                return numeric_timestamp
 
         moment = cls._to_datetime(boundary)
         if end_of_day and cls._is_date_only(boundary):
@@ -90,3 +96,17 @@ class PeriodResolver:
             return datetime.fromisoformat(candidate)
         except ValueError as exc:
             raise InvalidPricePeriodFormatError(boundary) from exc
+
+
+def _numeric_timestamp(boundary: str) -> int | None:
+    """Parse a numeric HTTP query value as UNIX seconds when it cannot be a date."""
+    candidate = boundary.strip()
+    integer_part, separator, fraction = candidate.partition(".")
+    digits = integer_part.lstrip("-")
+
+    if not digits.isdigit() or (separator and not fraction.isdigit()):
+        return None
+    if len(digits) < 9:
+        return None
+
+    return int(float(candidate)) if separator else int(candidate)

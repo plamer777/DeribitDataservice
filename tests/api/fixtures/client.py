@@ -3,26 +3,19 @@
 from collections.abc import AsyncIterator
 
 import httpx
-import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 
 from app.application.app_factory import AppFactory
 from app.core.container import Container
-from tests.core.helpers.builders import build_container
-
-
-@pytest.fixture
-def api_app() -> tuple[Container, FastAPI]:
-    """Build an isolated container-backed FastAPI application."""
-    container = build_container()
-    return container, AppFactory(container).create()
+from app.core.settings import Settings
 
 
 @pytest_asyncio.fixture(loop_scope="session")
-async def started_api_app(api_app: tuple[Container, FastAPI]) -> AsyncIterator[FastAPI]:
-    """Run the FastAPI lifespan around tests requiring started dependencies."""
-    _, app = api_app
+async def started_api_app(migrated_test_settings: Settings) -> AsyncIterator[FastAPI]:
+    """Run a test-database-backed application inside its real lifespan."""
+    container = Container(migrated_test_settings)
+    app = AppFactory(container).create()
 
     async with app.router.lifespan_context(app):
         yield app

@@ -3,12 +3,30 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
 
-from app.api.v1 import health
+from app.api.v1 import health, prices
+from app.application.exceptions import PriceQueryError
 from app.core.container import Container
 from app.core.logging import configure_logging
 from app.core.settings import APP_NAME, APP_VERSION
+
+
+def _handle_price_query_error(_request: Request, exc: Exception) -> JSONResponse:
+    """Translate invalid query input into an HTTP 422 response.
+
+    Args:
+        _request: Request that triggered the application error.
+        exc: Application error carrying the human-readable reason.
+
+    Returns:
+        JSON response with the error detail.
+    """
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": str(exc)},
+    )
 
 
 class AppFactory:
@@ -47,7 +65,9 @@ class AppFactory:
             lifespan=self._lifespan,
         )
         app.state.container = self._container
+        app.add_exception_handler(PriceQueryError, _handle_price_query_error)
         app.include_router(health.router)
+        app.include_router(prices.router)
         return app
 
     @asynccontextmanager

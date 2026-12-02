@@ -49,3 +49,14 @@ def test_inverted_date_boundaries_are_rejected() -> None:
     """An end date before the start date is not a valid inclusive period."""
     with pytest.raises(InvalidPricePeriodError):
         PeriodResolver().resolve(start="2024-05-02", end="2024-05-01")
+
+
+def test_numeric_string_boundaries_are_unix_seconds() -> None:
+    """HTTP query values with 9+ digits are parsed as UNIX seconds."""
+    start_timestamp, end_timestamp = PeriodResolver().resolve(
+        start="1714521600",
+        end="1714525199",
+    )
+
+    assert start_timestamp == int(DAY_START.timestamp())
+    assert end_timestamp == int(DAY_START.timestamp()) + 3599

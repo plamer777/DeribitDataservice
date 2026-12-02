@@ -12,7 +12,6 @@ from app.api.dependencies.container import (
     get_price_repository,
 )
 from app.api.v1.health import health
-from app.core.container import Container
 from app.schemas.health import HealthResponse
 from tests.core.helpers.builders import build_container
 
@@ -45,12 +44,13 @@ async def test_health_returns_schema_for_started_container() -> None:
     assert response == HealthResponse()
 
 
-def test_dependency_providers_return_container_owned_objects(
-    api_app: tuple[Container, FastAPI],
+async def test_dependency_providers_return_container_owned_objects(
+    api_client: httpx.AsyncClient,
     started_api_app: FastAPI,
 ) -> None:
     """FastAPI providers expose exactly the dependencies owned by the container."""
-    container, _ = api_app
+    assert (await api_client.get("/health")).status_code == status.HTTP_200_OK
+    container = started_api_app.state.container
     scope = {
         "type": "http",
         "app": started_api_app,

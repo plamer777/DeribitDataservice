@@ -1,9 +1,6 @@
 x-app-env: &app-env
   API_HOST: 0.0.0.0
   DB_HOST: db
-  DB_USER: ${DB_USER:?set DB_USER in .env or env}
-  DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or env}
-  DB_NAME: ${DB_NAME:?set DB_NAME in .env or env}
   CELERY_BROKER_URL: redis://redis:6379/0
   CELERY_RESULT_BACKEND: redis://redis:6379/0
 
@@ -25,19 +22,6 @@ services:
       timeout: 3s
       retries: 10
 
-  migrate:
-    build: .
-    command: alembic upgrade head
-    env_file:
-      - path: .env
-        required: false
-    environment: *app-env
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: "no"
-
-
   redis:
     image: redis:7-alpine
     container_name: market-data-redis
@@ -53,25 +37,53 @@ services:
       retries: 5
     restart: unless-stopped
 
-  api:
-    build: .
+  migrate:
+    build:
+      context: .
+      target: runtime
+    command: alembic upgrade head
     env_file:
-      - path: .env
-        required: false
-    environment:
-      <<: *app-env
-    ports:
-      - "8000:8000"
+      - .env
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  test:
+    build:
+      context: .
+      target: test
+    command: pytest -q
+    env_file:
+      - .env
+    environment: *app-env
     depends_on:
       db:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      target: runtime
+    env_file:
+      - .env
+    environment: *app-env
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      test:
+        condition: service_completed_successfully
 
   worker:
     build:
       context: .
-      dockerfile: Dockerfile
+      target: runtime
     command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
     env_file:
       - .env
@@ -79,16 +91,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
       redis:
         condition: service_healthy
+      test:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   beat:
     build:
       context: .
-      dockerfile: Dockerfile
+      target: runtime
     command: celery -A app.workers.celery_app:celery_app beat --loglevel=INFO
     env_file:
       - .env
@@ -96,8 +108,9 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      test:
+        condition: service_completed_successfully
     restart: unless-stopped
-
 
 volumes:
   pgdata:

@@ -1,5 +1,6 @@
 """Builders for database integration test records."""
 
+from collections.abc import Sequence
 from decimal import Decimal
 
 from app.domain.ticker import IndexTicker
@@ -18,3 +19,14 @@ def build_price_history(
         price=price,
         timestamp=timestamp,
     )
+
+
+def build_price_history_series(
+    ticker: IndexTicker,
+    points: Sequence[tuple[int, Decimal]],
+) -> list[PriceHistory]:
+    """Build a series of valid records from (timestamp, price) pairs."""
+    return [
+        build_price_history(ticker=ticker, price=price, timestamp=timestamp)
+        for timestamp, price in points
+    ]

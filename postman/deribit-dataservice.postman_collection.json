@@ -1,0 +1,442 @@
+{
+  "info": {
+    "name": "DeribitDataservice QA",
+    "description": "QA-запросы для DeribitDataservice. Перед запуском подними стек: `docker compose up -d --build` и убедись, что worker уже собрал данные.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "ticker",
+      "value": "btc_usd"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const now = new Date();",
+          "const nowSeconds = Math.floor(now.getTime() / 1000);",
+          "pm.collectionVariables.set('today', now.toISOString().slice(0, 10));",
+          "pm.collectionVariables.set('nowUnix', String(nowSeconds));",
+          "pm.collectionVariables.set('windowStartUnix', String(nowSeconds - 600));",
+          "pm.collectionVariables.set('nowIso', now.toISOString());",
+          "pm.collectionVariables.set('windowStartIso', new Date(now.getTime() - 600000).toISOString());"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health",
+        "description": "Readiness endpoint. Ожидается 200 и status=ok."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('status ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prices - page 1",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices?ticker={{ticker}}&page=1&size=2",
+        "description": "История newest-first с пагинацией."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('page metadata', () => {",
+              "  pm.expect(body).to.have.all.keys('items', 'total', 'page', 'size', 'pages');",
+              "  pm.expect(body.page).to.eql(1);",
+              "  pm.expect(body.size).to.eql(2);",
+              "  pm.expect(body.items.length).to.be.at.most(body.size);",
+              "  pm.expect(body.pages).to.eql(Math.ceil(body.total / body.size));",
+              "});",
+              "pm.test('newest first', () => {",
+              "  const timestamps = body.items.map((item) => item.timestamp);",
+              "  pm.expect(timestamps).to.eql([...timestamps].sort((a, b) => b - a));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prices - page 2",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices?ticker={{ticker}}&page=2&size=2",
+        "description": "Вторая страница; если данных меньше 3, items может быть пустым."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('page 2 metadata', () => {",
+              "  pm.expect(body.page).to.eql(2);",
+              "  pm.expect(body.items.length).to.be.at.most(body.size);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prices - uppercase ticker",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices?ticker=BTC_USD",
+        "description": "Регистр и пробелы нормализуются."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('normalized ticker', () => {",
+              "  body.items.forEach((item) => pm.expect(item.ticker).to.eql('btc_usd'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prices - invalid ticker",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices?ticker=doge",
+        "description": "Ожидается 422 application error."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 422', () => pm.response.to.have.status(422));",
+              "pm.test('detail mentions ticker', () => {",
+              "  pm.expect(pm.response.json().detail).to.include('doge');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prices - missing ticker",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices",
+        "description": "ticker обязателен; FastAPI validation error."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 422', () => pm.response.to.have.status(422));",
+              "pm.test('detail is array', () => pm.expect(pm.response.json().detail).to.be.an('array'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Prices - invalid size",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices?ticker={{ticker}}&size=101",
+        "description": "size ограничен 1..100; ровно одна ошибка валидации."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 422', () => pm.response.to.have.status(422));",
+              "pm.test('single validation error', () => {",
+              "  pm.expect(pm.response.json().detail).to.have.lengthOf(1);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Latest - BTC",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices/latest?ticker=btc_usd",
+        "description": "Последняя сохранённая цена; price строкой, timestamp числом."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('record shape', () => {",
+              "  pm.expect(body.ticker).to.eql('btc_usd');",
+              "  pm.expect(body.price).to.be.a('string');",
+              "  pm.expect(body.timestamp).to.be.a('number');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Latest - ETH",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices/latest?ticker=eth_usd",
+        "description": "Последняя сохранённая цена ETH."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('eth ticker', () => pm.expect(pm.response.json().ticker).to.eql('eth_usd'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Latest - unsupported ticker",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices/latest?ticker=doge",
+        "description": "Ожидается 422."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 422', () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "By-date - equal dates (whole day)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices/by-date?ticker={{ticker}}&date_from={{today}}&date_to={{today}}&size=10",
+        "description": "Две одинаковые даты выбирают весь текущий день UTC."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "const dayStart = Date.parse(pm.collectionVariables.get('today') + 'T00:00:00Z') / 1000;",
+              "pm.test('timestamps inside the day', () => {",
+              "  body.items.forEach((item) => pm.expect(item.timestamp).to.be.within(dayStart, dayStart + 86399));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "By-date - ISO datetime window",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices/by-date?ticker={{ticker}}&date_from={{windowStartIso}}&date_to={{nowIso}}",
+        "description": "ISO datetime за последние 10 минут; должны быть записи worker'а."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('worker data present', () => pm.expect(pm.response.json().total).to.be.at.least(1));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "By-date - UNIX seconds",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices/by-date?ticker={{ticker}}&date_from={{windowStartUnix}}&date_to={{nowUnix}}",
+        "description": "UNIX seconds как query-строки; окно 10 минут."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('worker data present', () => pm.expect(pm.response.json().total).to.be.at.least(1));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "By-date - empty range",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices/by-date?ticker={{ticker}}&date_from=2020-01-01&date_to=2020-01-02",
+        "description": "Пустой диапазон — это 200 с пустым items."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('empty page', () => {",
+              "  pm.expect(body.total).to.eql(0);",
+              "  pm.expect(body.items).to.be.an('array').that.is.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "By-date - inverted range",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices/by-date?ticker={{ticker}}&date_from=2026-12-03&date_to=2026-12-02",
+        "description": "end раньше start — 422."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 422', () => pm.response.to.have.status(422));",
+              "pm.test('period error', () => {",
+              "  pm.expect(pm.response.json().detail).to.include('period');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "By-date - invalid date format",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices/by-date?ticker={{ticker}}&date_from=not-a-date&date_to={{today}}",
+        "description": "Свободный текст вместо даты — 422."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 422', () => pm.response.to.have.status(422));",
+              "pm.test('format error', () => {",
+              "  pm.expect(pm.response.json().detail).to.include('unsupported period boundary');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "By-date - missing ticker",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/prices/by-date?date_from={{today}}&date_to={{today}}",
+        "description": "ticker обязателен — 422."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 422', () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "OpenAPI",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/openapi.json",
+        "description": "Проверка документации и границ пагинации."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const schema = pm.response.json();",
+              "pm.test('price paths documented', () => {",
+              "  pm.expect(schema.paths).to.have.property('/api/v1/prices');",
+              "  pm.expect(schema.paths).to.have.property('/api/v1/prices/latest');",
+              "  pm.expect(schema.paths).to.have.property('/api/v1/prices/by-date');",
+              "});",
+              "pm.test('size maximum is 100', () => {",
+              "  const size = schema.paths['/api/v1/prices'].get.parameters.find((p) => p.name === 'size');",
+              "  pm.expect(size.schema.maximum).to.eql(100);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

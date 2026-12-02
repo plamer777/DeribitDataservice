@@ -1,5 +1,7 @@
 """Celery application and schedule configuration for market data collection."""
 
+from pathlib import Path
+
 from celery import Celery
 from celery.schedules import schedule
 from celery.signals import setup_logging
@@ -26,6 +28,7 @@ celery_app.conf.update(
     enable_utc=True,
     task_track_started=True,
     task_ignore_result=True,
+    beat_schedule_filename=str(Path.home() / "celerybeat-schedule"),
     worker_prefetch_multiplier=1,
     task_acks_late=True,
     beat_schedule={

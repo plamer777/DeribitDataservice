@@ -1,5 +1,7 @@
 """Tests for runtime settings validation."""
 
+import math
+
 import pytest
 from pydantic import ValidationError
 
@@ -33,3 +35,23 @@ def test_redis_url_pattern_accepts_auth_tls_port_and_database() -> None:
     )
 
     assert settings.CELERY_BROKER_URL == "rediss://:password@example.com:6380/0"
+
+
+def test_empty_env_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An empty template value is ignored so defaults stay in effect."""
+    monkeypatch.setenv("DB_PASSWORD", "secret")
+    monkeypatch.setenv("DB_PORT", "")
+    monkeypatch.setenv("DERIBIT_TIMEOUT_SECONDS", "")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.DB_PORT == 5432
+    assert math.isclose(settings.DERIBIT_TIMEOUT_SECONDS, 10.0)
+
+
+def test_empty_required_password_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The mandatory password cannot be satisfied by an empty value."""
+    monkeypatch.setenv("DB_PASSWORD", "")
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

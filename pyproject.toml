@@ -1,7 +1,7 @@
 [project]
 name = "deribitdataservice"
 version = "0.1.0"
-description = "Add your description here"
+description = "Deribit market data collector and HTTP API"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
@@ -19,16 +19,12 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "codex-quality-checker[all]",
     "httpx>=0.28.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.4.1.post1",
     "pytest-cov>=7.0.0",
     "respx>=0.23.1",
 ]
-
-[tool.uv.sources]
-codex-quality-checker = { path = "../Codex-Quality-Checker" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
