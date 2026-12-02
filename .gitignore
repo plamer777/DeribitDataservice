@@ -14,10 +14,11 @@ __pycache__/
 .env
 
 # Quality gate runtime state
-/.quality-gate/
+.quality-gate
+quality-gate.toml
 
 # Agent artifacts
-/.agents/
+.agents
 
 # IDE
 .idea/
