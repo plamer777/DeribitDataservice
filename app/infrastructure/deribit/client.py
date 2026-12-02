@@ -10,6 +10,7 @@ from typing import Any, Self
 
 import aiohttp
 
+from app.application.contracts.deribit import AbstractDeribitClient
 from app.core.settings import DERIBIT_RETRYABLE_HTTP_STATUSES
 from app.domain.ticker import IndexTicker
 from app.infrastructure.deribit.client_settings import DeribitClientSettings
@@ -24,7 +25,7 @@ from app.infrastructure.policies.retry import RetryPolicy
 logger = logging.getLogger(__name__)
 
 
-class DeribitClient:
+class DeribitClient(AbstractDeribitClient):
     """Fetch public Deribit API payloads without applying response schemas."""
 
     def __init__(

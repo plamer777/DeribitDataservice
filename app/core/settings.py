@@ -42,6 +42,8 @@ class Settings(BaseSettings):
         pattern=REDIS_URL_PATTERN,
     )
 
+    COLLECTION_INTERVAL_SECONDS: float = Field(default=60.0, gt=0)
+
     LOG_LEVEL: str = "INFO"
 
 

@@ -15,3 +15,13 @@ def test_celery_logging_receiver_uses_settings_level(monkeypatch: pytest.MonkeyP
     configure_celery_logging(loglevel=logging.CRITICAL)
 
     assert logging.getLogger().level == logging.DEBUG
+
+
+def test_beat_schedule_collects_prices_at_configured_interval() -> None:
+    """Beat schedules the collection task using the runtime interval setting."""
+    entry = celery_module.celery_app.conf.beat_schedule["collect-market-prices-every-minute"]
+
+    assert entry["task"] == "market_data.collect_prices"
+    assert entry["schedule"].run_every.total_seconds() == (
+        celery_module.settings.COLLECTION_INTERVAL_SECONDS
+    )

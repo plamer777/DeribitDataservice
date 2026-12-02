@@ -6,6 +6,7 @@ from app.infrastructure.deribit.exceptions.errors import (
     DeribitRequestError,
     DeribitResponseError,
     DeribitUnavailableError,
+    InvalidDeribitRPCOutcomeError,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "DeribitRequestError",
     "DeribitResponseError",
     "DeribitUnavailableError",
+    "InvalidDeribitRPCOutcomeError",
 ]

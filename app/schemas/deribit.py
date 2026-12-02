@@ -1,9 +1,11 @@
 """Optional schemas for validating Deribit API payloads in upper layers."""
 
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.infrastructure.deribit.exceptions import InvalidDeribitRPCOutcomeError
 
 
 class IndexPriceResult(BaseModel):
@@ -11,7 +13,7 @@ class IndexPriceResult(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    index_price: Decimal = Field(gt=0)
+    index_price: Decimal = Field(gt=0, max_digits=28, decimal_places=12)
 
 
 class DeribitRPCError(BaseModel):
@@ -31,3 +33,10 @@ class DeribitRPCResponse(BaseModel):
     id: int | str | None = None
     result: IndexPriceResult | None = None
     error: DeribitRPCError | None = None
+
+    @model_validator(mode="after")
+    def reject_conflicting_outcome(self) -> Self:
+        """Reject envelopes that contain both success and error outcomes."""
+        if self.result is not None and self.error is not None:
+            raise InvalidDeribitRPCOutcomeError
+        return self

@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 
 from sqlalchemy import func
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -22,16 +23,32 @@ class PriceRepository(AbstractPriceRepository[PriceHistory]):
         """
         self._model = model
 
-    async def create(
+    async def create_if_absent(
         self,
         session: AsyncSession,
         record: PriceHistory,
-    ) -> PriceHistory:
-        """Persist a fully assembled price observation."""
-        session.add(record)
-        await session.flush()
-        await session.refresh(record)
+    ) -> PriceHistory | None:
+        """Insert one observation atomically unless its natural key already exists."""
+        statement = (
+            postgresql_insert(self._model)
+            .values(
+                ticker=record.ticker,
+                price=record.price,
+                timestamp=record.timestamp,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[self._model.ticker, self._model.timestamp],
+            )
+            .returning(self._model.id)
+        )
 
+        result = await session.exec(statement)
+        inserted_id = result.scalar_one_or_none()
+
+        if inserted_id is None:
+            return None
+
+        record.id = inserted_id
         return record
 
     async def get_latest(
@@ -79,13 +96,13 @@ class PriceRepository(AbstractPriceRepository[PriceHistory]):
         limit: int,
         offset: int,
     ) -> Sequence[PriceHistory]:
-        """Return price observations within `[start_timestamp, end_timestamp)`."""
+        """Return price observations within the inclusive `[start_timestamp, end_timestamp]`."""
         statement = (
             select(self._model)
             .where(
                 self._model.ticker == ticker,
                 self._model.timestamp >= start_timestamp,
-                self._model.timestamp < end_timestamp,
+                self._model.timestamp <= end_timestamp,
             )
             .order_by(col(self._model.timestamp).desc())
             .limit(limit)
@@ -118,14 +135,14 @@ class PriceRepository(AbstractPriceRepository[PriceHistory]):
         start_timestamp: int,
         end_timestamp: int,
     ) -> int:
-        """Return the number of observations within a timestamp range."""
+        """Return the number of observations within an inclusive timestamp range."""
         statement = (
             select(func.count(col(self._model.id)))
             .select_from(self._model)
             .where(
                 self._model.ticker == ticker,
                 self._model.timestamp >= start_timestamp,
-                self._model.timestamp < end_timestamp,
+                self._model.timestamp <= end_timestamp,
             )
         )
 

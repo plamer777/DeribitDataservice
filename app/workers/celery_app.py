@@ -31,7 +31,7 @@ celery_app.conf.update(
     beat_schedule={
         "collect-market-prices-every-minute": {
             "task": "market_data.collect_prices",
-            "schedule": schedule(run_every=60.0),
+            "schedule": schedule(run_every=settings.COLLECTION_INTERVAL_SECONDS),
         },
     },
 )

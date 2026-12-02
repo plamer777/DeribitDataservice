@@ -1,5 +1,6 @@
 """Integration tests for price history persistence against real PostgreSQL."""
 
+import asyncio
 from decimal import Decimal
 
 import pytest
@@ -14,26 +15,25 @@ from tests.infrastructure.database.fixtures.database import SeedPriceHistory
 from tests.infrastructure.database.helpers.builders import build_price_history
 
 
-async def test_create_returns_record_with_db_generated_id_and_exact_decimal(
+async def test_create_if_absent_returns_record_with_db_generated_id_and_exact_decimal(
     db_session: AsyncSession,
     price_repository: PriceRepository,
 ) -> None:
-    """Created records receive a database id and keep NUMERIC precision."""
+    """Inserted records receive a database id and keep NUMERIC precision."""
     price = Decimal("99123.123456789012")
-
-    record = await price_repository.create(
-        db_session,
-        build_price_history(
-            ticker=IndexTicker.BTC_USD,
-            price=price,
-            timestamp=1_700_000_000,
-        ),
+    record = build_price_history(
+        ticker=IndexTicker.BTC_USD,
+        price=price,
+        timestamp=1_700_000_000,
     )
 
-    assert record.id is not None
-    assert record.ticker == IndexTicker.BTC_USD
-    assert record.price == price
-    assert record.timestamp == 1_700_000_000
+    inserted = await price_repository.create_if_absent(db_session, record)
+
+    assert inserted is record
+    assert inserted.id is not None
+    assert inserted.ticker == IndexTicker.BTC_USD
+    assert inserted.price == price
+    assert inserted.timestamp == 1_700_000_000
 
 
 async def test_explicit_commit_makes_flushed_record_visible_to_other_sessions(
@@ -42,7 +42,7 @@ async def test_explicit_commit_makes_flushed_record_visible_to_other_sessions(
     price_repository: PriceRepository,
 ) -> None:
     """Flush stays transaction-local until the caller explicitly commits."""
-    await price_repository.create(
+    await price_repository.create_if_absent(
         db_session,
         build_price_history(
             ticker=IndexTicker.BTC_USD,
@@ -74,26 +74,97 @@ async def test_explicit_commit_makes_flushed_record_visible_to_other_sessions(
 
 async def test_duplicate_ticker_timestamp_is_rejected_by_database(
     db_session: AsyncSession,
-    price_repository: PriceRepository,
 ) -> None:
     """The unique constraint prevents duplicate observations for one timestamp."""
-    await price_repository.create(
-        db_session,
+    db_session.add(
         build_price_history(
             ticker=IndexTicker.BTC_USD,
             price=Decimal("100.5"),
             timestamp=1_700_000_001,
-        ),
+        )
+    )
+    await db_session.flush()
+
+    db_session.add(
+        build_price_history(
+            ticker=IndexTicker.BTC_USD,
+            price=Decimal("101.5"),
+            timestamp=1_700_000_001,
+        )
     )
 
     with pytest.raises(IntegrityError):
-        await price_repository.create(
-            db_session,
+        await db_session.flush()
+
+
+async def test_create_if_absent_returns_none_for_existing_natural_key(
+    db_session: AsyncSession,
+    seed_price_history: SeedPriceHistory,
+    price_repository: PriceRepository,
+) -> None:
+    """Atomic first-write insert does not duplicate or overwrite an existing key."""
+    await seed_price_history(
+        [
             build_price_history(
                 ticker=IndexTicker.BTC_USD,
-                price=Decimal("101.5"),
-                timestamp=1_700_000_001,
-            ),
+                price=Decimal("8000.1"),
+                timestamp=1_700_000_005,
+            )
+        ]
+    )
+
+    inserted = await price_repository.create_if_absent(
+        db_session,
+        build_price_history(
+            ticker=IndexTicker.BTC_USD,
+            price=Decimal("8000.2"),
+            timestamp=1_700_000_005,
+        ),
+    )
+
+    assert inserted is None
+    assert await price_repository.count_by_ticker(db_session, IndexTicker.BTC_USD) == 1
+    existing = await price_repository.get_latest(db_session, IndexTicker.BTC_USD)
+    assert existing is not None
+    assert existing.price == Decimal("8000.1")
+
+
+async def test_concurrent_create_if_absent_has_exactly_one_insert_winner(
+    persistence_factory: PersistenceFactory,
+    price_repository: PriceRepository,
+) -> None:
+    """Concurrent first writes in independent sessions leave exactly one row."""
+    timestamp = 1_700_000_006
+    start_barrier = asyncio.Barrier(2)
+
+    async def insert_one(price: Decimal) -> PriceHistory | None:
+        async with persistence_factory.get_session() as session:
+            await start_barrier.wait()
+            inserted = await price_repository.create_if_absent(
+                session,
+                build_price_history(
+                    ticker=IndexTicker.ETH_USD,
+                    price=price,
+                    timestamp=timestamp,
+                ),
+            )
+            await session.commit()
+            return inserted
+
+    inserted_records = await asyncio.gather(
+        insert_one(Decimal("9000.1")),
+        insert_one(Decimal("9000.2")),
+    )
+
+    assert sum(record is not None for record in inserted_records) == 1
+
+    async with persistence_factory.get_session() as verification_session:
+        assert (
+            await price_repository.count_by_ticker(
+                verification_session,
+                IndexTicker.ETH_USD,
+            )
+            == 1
         )
 
 
@@ -115,18 +186,18 @@ async def test_unknown_ticker_is_rejected_by_database_check_constraint(
 
 async def test_zero_price_is_rejected_by_database_check_constraint(
     db_session: AsyncSession,
-    price_repository: PriceRepository,
 ) -> None:
     """The positive-price CHECK constraint rejects zero values."""
-    with pytest.raises(IntegrityError):
-        await price_repository.create(
-            db_session,
-            build_price_history(
-                ticker=IndexTicker.BTC_USD,
-                price=Decimal("0"),
-                timestamp=1_700_000_003,
-            ),
+    db_session.add(
+        build_price_history(
+            ticker=IndexTicker.BTC_USD,
+            price=Decimal("0"),
+            timestamp=1_700_000_003,
         )
+    )
+
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
 
 
 async def test_get_latest_returns_newest_timestamp(
@@ -179,12 +250,12 @@ async def test_get_by_ticker_returns_stable_descending_page(
     assert [record.timestamp for record in records] == [1_700_000_102, 1_700_000_101]
 
 
-async def test_get_by_period_uses_half_open_timestamp_range(
+async def test_get_by_period_includes_both_timestamp_boundaries(
     db_session: AsyncSession,
     seed_price_history: SeedPriceHistory,
     price_repository: PriceRepository,
 ) -> None:
-    """Range query includes start timestamp and excludes end timestamp."""
+    """Range query includes both start and end timestamps."""
     await seed_price_history(
         [
             build_price_history(
@@ -205,7 +276,7 @@ async def test_get_by_period_uses_half_open_timestamp_range(
         offset=0,
     )
 
-    assert [record.timestamp for record in records] == [199, 150, 100]
+    assert [record.timestamp for record in records] == [200, 199, 150, 100]
 
 
 async def test_count_methods_support_pagination_totals(
@@ -233,5 +304,5 @@ async def test_count_methods_support_pagination_totals(
             start_timestamp=100,
             end_timestamp=200,
         )
-        == 2
+        == 3
     )

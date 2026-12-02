@@ -4,7 +4,13 @@ import httpx
 import pytest
 from fastapi import FastAPI, HTTPException, Request, status
 
-from app.api.dependencies.container import get_container, get_deribit_client, get_price_repository
+from app.api.dependencies.container import (
+    get_container,
+    get_deribit_client,
+    get_price_collector_service,
+    get_price_query_service,
+    get_price_repository,
+)
 from app.api.v1.health import health
 from app.core.container import Container
 from app.schemas.health import HealthResponse
@@ -57,3 +63,5 @@ def test_dependency_providers_return_container_owned_objects(
     assert get_container(request) is container
     assert get_deribit_client(request) is container.deribit_client
     assert get_price_repository(request) is container.price_repository
+    assert get_price_collector_service(request) is container.price_collector_service
+    assert get_price_query_service(request) is container.price_query_service

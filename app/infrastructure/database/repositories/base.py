@@ -23,12 +23,12 @@ class AbstractPriceRepository[PriceRecordT: PriceRecordProtocol](ABC):
     """SQL boundary for price history records of one entity shape."""
 
     @abstractmethod
-    async def create(
+    async def create_if_absent(
         self,
         session: AsyncSession,
         record: PriceRecordT,
-    ) -> PriceRecordT:
-        """Persist a new price observation."""
+    ) -> PriceRecordT | None:
+        """Persist a new observation or return none when its natural key exists."""
 
     @abstractmethod
     async def get_latest(
@@ -59,7 +59,7 @@ class AbstractPriceRepository[PriceRecordT: PriceRecordProtocol](ABC):
         limit: int,
         offset: int,
     ) -> Sequence[PriceRecordT]:
-        """Return price observations within a timestamp range."""
+        """Return price observations within an inclusive timestamp range."""
 
     @abstractmethod
     async def count_by_ticker(
@@ -78,4 +78,4 @@ class AbstractPriceRepository[PriceRecordT: PriceRecordProtocol](ABC):
         start_timestamp: int,
         end_timestamp: int,
     ) -> int:
-        """Return the number of observations within a timestamp range."""
+        """Return the number of observations within an inclusive timestamp range."""

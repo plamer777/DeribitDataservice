@@ -1,5 +1,8 @@
 """Composition root for application dependencies and their lifecycle."""
 
+from app.application.factories.price_observation import PriceObservationFactory
+from app.application.services.price_collector import PriceCollectorService
+from app.application.services.price_query import PriceQueryService
 from app.core.exceptions.container import ContainerNotStartedError
 from app.core.settings import Settings, get_settings
 from app.infrastructure.database.engine.factory import PersistenceFactory
@@ -23,12 +26,15 @@ class Container:
         self._settings = config or get_settings()
         self._persistence_factory = PersistenceFactory(self._settings)
         self._price_repository = PriceRepository(PriceHistory)
+        self._price_observation_factory = PriceObservationFactory()
         self._deribit_retry_policy = RetryPolicy(
             attempts=self._settings.DERIBIT_RETRY_ATTEMPTS,
             backoff=self._settings.DERIBIT_RETRY_BACKOFF_SECONDS,
             retryable_exceptions=(DeribitUnavailableError,),
         )
         self._deribit_client: DeribitClient | None = None
+        self._price_query_service: PriceQueryService | None = None
+        self._price_collector_service: PriceCollectorService | None = None
 
     @property
     def settings(self) -> Settings:
@@ -44,6 +50,30 @@ class Container:
     def price_repository(self) -> AbstractPriceRepository[PriceHistory]:
         """Return the stateless price repository."""
         return self._price_repository
+
+    @property
+    def price_query_service(self) -> PriceQueryService:
+        """Return the started price query use case.
+
+        Raises:
+            ContainerNotStartedError: The use case was requested before startup
+                or after shutdown.
+        """
+        if not self.is_started or self._price_query_service is None:
+            raise ContainerNotStartedError("price_query_service")
+        return self._price_query_service
+
+    @property
+    def price_collector_service(self) -> PriceCollectorService:
+        """Return the started price collection use case.
+
+        Raises:
+            ContainerNotStartedError: The use case was requested outside the
+                managed Deribit client lifecycle.
+        """
+        if not self.is_started or self._price_collector_service is None:
+            raise ContainerNotStartedError("price_collector_service")
+        return self._price_collector_service
 
     @property
     def is_started(self) -> bool:
@@ -79,6 +109,20 @@ class Container:
                 retry_policy=self._deribit_retry_policy,
             )
 
+        if self._price_query_service is None:
+            self._price_query_service = PriceQueryService(
+                self._price_repository,
+                self._persistence_factory,
+            )
+
+        if self._price_collector_service is None:
+            self._price_collector_service = PriceCollectorService(
+                self._deribit_client,
+                self._price_repository,
+                self._persistence_factory,
+                self._price_observation_factory,
+            )
+
     async def stop(self) -> None:
         """Close managed resources in reverse ownership order.
 
@@ -87,10 +131,13 @@ class Container:
         so a repeated shutdown attempt can retry the close.
         """
         deribit_client = self._deribit_client
+        self._price_query_service = None
+        self._price_collector_service = None
 
         try:
             if deribit_client is not None:
                 await deribit_client.close()
                 self._deribit_client = None
+
         finally:
             await self._persistence_factory.close()

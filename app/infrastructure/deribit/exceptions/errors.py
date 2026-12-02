@@ -55,3 +55,11 @@ class DeribitResponseError(DeribitError):
     """Deribit returned an invalid or unexpected response."""
 
     default_message = "Deribit returned an invalid response"
+
+
+class InvalidDeribitRPCOutcomeError(ValueError):
+    """The JSON-RPC envelope does not contain exactly one outcome."""
+
+    def __init__(self) -> None:
+        """Build the fixed outcome validation error."""
+        super().__init__("response must contain exactly one of result or error")
